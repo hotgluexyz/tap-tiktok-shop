@@ -12,14 +12,18 @@ from typing_extensions import override
 from tap_tiktok_shop.auth import TikTokShopAuthenticator
 from tap_tiktok_shop.streams import (
     OrdersStream,
+    ProductCategoriesStream,
     ProductsStream,
     ShopStream,
+    WarehousesStream,
 )
 
 STREAM_TYPES = [
     ShopStream,
     ProductsStream,
     OrdersStream,
+    ProductCategoriesStream,
+    WarehousesStream,
 ]
 
 
@@ -68,6 +72,14 @@ class TapTikTokShop(Tap):
             description=(
                 "Optional shop cipher override. When unset, child streams resolve "
                 "cipher from the shop parent stream."
+            ),
+        ),
+        th.Property(
+            "category_version",
+            th.StringType,
+            description=(
+                "Category tree version for product_categories (v1 or v2). "
+                "When unset, inferred from shop region (v2 for US/EU/SEA)."
             ),
         ),
         th.Property(

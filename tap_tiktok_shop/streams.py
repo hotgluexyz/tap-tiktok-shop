@@ -13,6 +13,33 @@ from tap_tiktok_shop.client import TikTokShopStream
 
 _PAGE_SIZE = 100
 
+# US, EU, and SEA shops require category tree v2 (see Get Categories docs).
+_V2_CATEGORY_REGIONS = frozenset(
+    {
+        "US",
+        "GB",
+        "IE",
+        "DE",
+        "FR",
+        "IT",
+        "ES",
+        "AT",
+        "BE",
+        "NL",
+        "PL",
+        "PT",
+        "GR",
+        "HU",
+        "CZ",
+        "ID",
+        "MY",
+        "PH",
+        "SG",
+        "TH",
+        "VN",
+    }
+)
+
 
 def _as_unix_seconds(value: Any) -> int:
     """Normalize a replication bookmark or start_date to Unix seconds."""
@@ -57,10 +84,11 @@ class ShopStream(TikTokShopStream):
         record: dict,
         context: dict | None,
     ) -> dict:
-        """Pass shop cipher to child streams (e.g. products)."""
+        """Pass shop cipher (and region) to child streams."""
         return {
             "shop_id": record["id"],
             "shop_cipher": record["cipher"],
+            "region": record.get("region"),
         }
 
 
@@ -558,17 +586,184 @@ class OrdersStream(TikTokShopStream):
         return params
 
     @override
-    def prepare_request_payload(
+    def get_records(self, context: dict | None):
+        """Skip partitions that do not match configured shop_id, if set."""
+        configured_shop_id = self.config.get("shop_id")
+        if (
+            configured_shop_id
+            and context
+            and str(context.get("shop_id")) != str(configured_shop_id)
+        ):
+            return
+        yield from super().get_records(context)
+
+
+class ProductCategoriesStream(TikTokShopStream):
+    """Product categories from ``GET /product/202309/categories``."""
+
+    name = "product_categories"
+    path = "/product/202309/categories"
+    primary_keys = ["id"]
+    replication_key = None
+    records_jsonpath = "$.data.categories[*]"
+    parent_stream_type = ShopStream
+    ignore_parent_replication_key = True
+    state_partitioning_keys = ["shop_id"]
+
+    schema = th.PropertiesList(
+        th.Property("id", th.StringType, description="Category ID"),
+        th.Property(
+            "parent_id",
+            th.StringType,
+            description="Parent category ID (0 for root categories)",
+        ),
+        th.Property(
+            "local_name",
+            th.StringType,
+            description="Category name in the shop's local language",
+        ),
+        th.Property(
+            "is_leaf",
+            th.BooleanType,
+            description="Whether this is a leaf category (required for product listing)",
+        ),
+        th.Property(
+            "permission_statuses",
+            th.ArrayType(th.StringType),
+            description="Shop permission statuses for this category",
+        ),
+        th.Property(
+            "shop_id",
+            th.StringType,
+            description="Parent shop ID from sync context",
+        ),
+    ).to_dict()
+
+    @staticmethod
+    def _category_version(context: dict | None, config: dict) -> str:
+        if config.get("category_version"):
+            return str(config["category_version"])
+        region = (context or {}).get("region") or ""
+        return "v2" if region.upper() in _V2_CATEGORY_REGIONS else "v1"
+
+    @override
+    def get_url_params(
         self,
         context: dict | None,
         next_page_token: Any | None,
-    ) -> dict | None:
-        """Build Get Order List body filters (incremental via update_time_ge)."""
-        payload: dict[str, Any] = {}
-        starting = self.get_starting_replication_key_value(context)
-        if starting is not None:
-            payload["update_time_ge"] = _as_unix_seconds(starting)
-        return payload
+    ) -> dict[str, Any]:
+        """Return Get Categories query params."""
+        return {
+            "shop_cipher": (context or {}).get("shop_cipher")
+            or self.config.get("shop_cipher"),
+            "category_version": self._category_version(context, self.config),
+        }
+
+    @override
+    def get_records(self, context: dict | None):
+        """Skip partitions that do not match configured shop_id, if set."""
+        configured_shop_id = self.config.get("shop_id")
+        if (
+            configured_shop_id
+            and context
+            and str(context.get("shop_id")) != str(configured_shop_id)
+        ):
+            return
+        yield from super().get_records(context)
+
+
+class WarehousesStream(TikTokShopStream):
+    """Warehouses from ``GET /logistics/202309/warehouses``."""
+
+    name = "warehouses"
+    path = "/logistics/202309/warehouses"
+    primary_keys = ["id"]
+    replication_key = None
+    records_jsonpath = "$.data.warehouses[*]"
+    parent_stream_type = ShopStream
+    ignore_parent_replication_key = True
+    state_partitioning_keys = ["shop_id"]
+
+    schema = th.PropertiesList(
+        th.Property("id", th.StringType, description="Warehouse ID"),
+        th.Property(
+            "entity_id",
+            th.StringType,
+            description="Warehouse entity ID (physical warehouse association)",
+        ),
+        th.Property("name", th.StringType, description="Warehouse name"),
+        th.Property(
+            "effect_status",
+            th.StringType,
+            description="ENABLED, DISABLED, or RESTRICTED",
+        ),
+        th.Property(
+            "type",
+            th.StringType,
+            description="SALES_WAREHOUSE or RETURN_WAREHOUSE",
+        ),
+        th.Property(
+            "sub_type",
+            th.StringType,
+            description=(
+                "DOMESTIC_WAREHOUSE, CB_OVERSEA_WAREHOUSE, or "
+                "CB_DIRECT_SHIPPING_WAREHOUSE"
+            ),
+        ),
+        th.Property(
+            "is_default",
+            th.BooleanType,
+            description="Whether this is the default warehouse",
+        ),
+        th.Property(
+            "address",
+            th.ObjectType(
+                th.Property("region", th.StringType),
+                th.Property("state", th.StringType),
+                th.Property("city", th.StringType),
+                # API field name is misspelled as "distict" in TikTok docs/responses.
+                th.Property("distict", th.StringType),
+                th.Property("town", th.StringType),
+                th.Property("contact_person", th.StringType),
+                th.Property("first_name", th.StringType),
+                th.Property("last_name", th.StringType),
+                th.Property("first_name_local_script", th.StringType),
+                th.Property("last_name_local_script", th.StringType),
+                th.Property("postal_code", th.StringType),
+                th.Property("full_address", th.StringType),
+                th.Property("region_code", th.StringType),
+                th.Property("phone_number", th.StringType),
+                th.Property("address_line1", th.StringType),
+                th.Property("address_line2", th.StringType),
+                th.Property("address_line3", th.StringType),
+                th.Property("address_line4", th.StringType),
+                th.Property(
+                    "geolocation",
+                    th.ObjectType(
+                        th.Property("latitude", th.StringType),
+                        th.Property("longitude", th.StringType),
+                    ),
+                ),
+            ),
+        ),
+        th.Property(
+            "shop_id",
+            th.StringType,
+            description="Parent shop ID from sync context",
+        ),
+    ).to_dict()
+
+    @override
+    def get_url_params(
+        self,
+        context: dict | None,
+        next_page_token: Any | None,
+    ) -> dict[str, Any]:
+        """Return Get Warehouse List query params."""
+        return {
+            "shop_cipher": (context or {}).get("shop_cipher")
+            or self.config.get("shop_cipher"),
+        }
 
     @override
     def get_records(self, context: dict | None):
