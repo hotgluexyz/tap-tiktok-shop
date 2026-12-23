@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
+from typing import Any
 
 import requests
 from hotglue_etl_exceptions import InvalidCredentialsError
@@ -13,6 +15,17 @@ from typing_extensions import override
 
 # Absolute Unix expiry timestamps are well above this; relative TTLs are not.
 _ABSOLUTE_EXPIRY_THRESHOLD = 1_000_000_000
+
+
+def get_app_credentials(config: Mapping[str, Any]) -> tuple[str, str]:
+    """Return the app key and secret, preferring the names Hotglue saves after OAuth."""
+    for key_name, secret_name in (("client_id", "client_secret"), ("app_key", "app_secret")):
+        if config.get(key_name) and config.get(secret_name):
+            return config[key_name], config[secret_name]
+    raise InvalidCredentialsError(
+        "Missing TikTok Shop app credentials: set client_id and client_secret, "
+        "or app_key and app_secret."
+    )
 
 
 class TikTokShopAuthenticator(OAuthAuthenticator, metaclass=SingletonMeta):
@@ -50,9 +63,10 @@ class TikTokShopAuthenticator(OAuthAuthenticator, metaclass=SingletonMeta):
             raise InvalidCredentialsError(
                 "Missing refresh_token in config; cannot refresh TikTok Shop access token."
             )
+        app_key, app_secret = get_app_credentials(self.config)
         return {
-            "app_key": self.config["app_key"],
-            "app_secret": self.config["app_secret"],
+            "app_key": app_key,
+            "app_secret": app_secret,
             "refresh_token": refresh_token,
             "grant_type": "refresh_token",
         }

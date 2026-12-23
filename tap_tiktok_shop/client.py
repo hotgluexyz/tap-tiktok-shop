@@ -14,6 +14,7 @@ from hotglue_singer_sdk.helpers.jsonpath import extract_jsonpath
 from hotglue_singer_sdk.streams import RESTStream
 from typing_extensions import override
 
+from tap_tiktok_shop.auth import get_app_credentials
 from tap_tiktok_shop.signing import generate_sign
 
 
@@ -81,7 +82,8 @@ class TikTokShopStream(RESTStream):
         request_data = self.prepare_request_payload(context, next_page_token)
         headers = self.http_headers
 
-        params.setdefault("app_key", self.config["app_key"])
+        app_key, app_secret = get_app_credentials(self.config)
+        params.setdefault("app_key", app_key)
         params.setdefault("timestamp", str(int(time.time())))
 
         # Compact JSON so the signed body matches the bytes we send.
@@ -98,7 +100,7 @@ class TikTokShopStream(RESTStream):
         params["sign"] = generate_sign(
             urlparse(url).path,
             params,
-            self.config["app_secret"],
+            app_secret,
             body=body_str,
         )
 
