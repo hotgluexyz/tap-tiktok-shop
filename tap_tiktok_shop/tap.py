@@ -34,16 +34,24 @@ class TapTikTokShop(Tap):
 
     config_jsonschema = th.PropertiesList(
         th.Property(
+            "client_id",
+            th.StringType,
+            description="TikTok Shop App Key",
+        ),
+        th.Property(
+            "client_secret",
+            th.StringType,
+            description="TikTok Shop App Secret (used to sign API requests)",
+        ),
+        th.Property(
             "app_key",
             th.StringType,
-            required=True,
-            description="TikTok Shop App Key",
+            description="Legacy name for client_id",
         ),
         th.Property(
             "app_secret",
             th.StringType,
-            required=True,
-            description="TikTok Shop App Secret (used to sign API requests)",
+            description="Legacy name for client_secret",
         ),
         th.Property(
             "access_token",
@@ -111,10 +119,10 @@ class TapTikTokShop(Tap):
         Returns:
             A tuple with the authenticator class and the OAuth token endpoint URL.
         """
-        # Token refresh via POST https://auth.tiktok-shops.com/api/token/refreshToken
+        # Token refresh via GET https://auth.tiktok-shops.com/api/v2/token/refresh
         return (
             TikTokShopAuthenticator,
-            "https://auth.tiktok-shops.com/api/token/refreshToken",
+            "https://auth.tiktok-shops.com/api/v2/token/refresh",
         )
 
 

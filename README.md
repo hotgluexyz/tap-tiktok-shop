@@ -6,7 +6,7 @@ A [Singer](https://www.singer.io/) tap that extracts data from **TikTokShop**. I
 
 - **REST**-style HTTP streams (see `client.py` / `streams.py`).
 - HMAC-SHA256 **request signing** (`app_key`, `timestamp`, `sign` query params) plus `x-tts-access-token` header.
-- **OAuth refresh** via `POST https://auth.tiktok-shops.com/api/token/refreshToken`.
+- **OAuth refresh** via `GET https://auth.tiktok-shops.com/api/v2/token/refresh`.
 - Configurable **`api_url`** and optional **`start_date`** (see [Configuration](#configuration)).
 
 ### Streams
@@ -52,8 +52,10 @@ tap-tiktok-shop --help
 
 | Setting | Type | Required | Default | Description |
 | ------- | ---- | -------- | ------- | ----------- |
-| `app_key` | string | yes | — | TikTok Shop App Key. |
-| `app_secret` | string | yes | — | TikTok Shop App Secret (signs requests). Sensitive. |
+| `client_id` | string | yes* | — | TikTok Shop App Key. |
+| `client_secret` | string | yes* | — | TikTok Shop App Secret (signs requests). Sensitive. |
+| `app_key` | string | no | — | Legacy name for `client_id`. |
+| `app_secret` | string | no | — | Legacy name for `client_secret`. Sensitive. |
 | `refresh_token` | string | yes | — | OAuth refresh token. Sensitive. |
 | `access_token` | string | no | — | Seller access token (`x-tts-access-token`); refreshed when expired. Sensitive. |
 | `expires_in` | integer | no | — | Unix timestamp when the current access token expires. |
@@ -63,14 +65,16 @@ tap-tiktok-shop --help
 | `start_date` | string (datetime) | no | `2000-01-01T00:00:00Z` | Earliest record date to sync. |
 | `api_url` | string | no | `https://open-api.tiktokglobalshop.com` | Base URL for the API. |
 
+\* Existing configs can use `app_key` and `app_secret` instead. When both pairs are set, `client_id` and `client_secret` are used.
+
 Run `tap-tiktok-shop --about` (or `tap-tiktok-shop --about --format=markdown`) for the authoritative schema for your installed version.
 
 ### Example `config.json`
 
 ```json
 {
-  "app_key": "YOUR_APP_KEY",
-  "app_secret": "YOUR_APP_SECRET",
+  "client_id": "YOUR_APP_KEY",
+  "client_secret": "YOUR_APP_SECRET",
   "refresh_token": "YOUR_REFRESH_TOKEN",
   "access_token": "YOUR_ACCESS_TOKEN",
   "shop_id": "",
