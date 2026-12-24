@@ -57,7 +57,7 @@ class TikTokShopAuthenticator(OAuthAuthenticator, metaclass=SingletonMeta):
     @override
     @property
     def oauth_request_body(self) -> dict:
-        """JSON body for ``POST /api/token/refreshToken``."""
+        """Query params for ``GET /api/v2/token/refresh``."""
         refresh_token = self.config.get("refresh_token")
         if not refresh_token:
             raise InvalidCredentialsError(
@@ -86,19 +86,25 @@ class TikTokShopAuthenticator(OAuthAuthenticator, metaclass=SingletonMeta):
 
     @override
     def update_access_token_locally(self) -> None:
-        """Refresh tokens using TikTok Shop's JSON token endpoint."""
+        """Refresh tokens using TikTok Shop's v2 token endpoint."""
         request_time = utc_now()
-        token_response = requests.post(
-            self.auth_endpoint,
-            json=self.oauth_request_payload,
-            headers={"Content-Type": "application/json"},
-        )
         try:
-            token_response.raise_for_status()
-        except Exception as ex:
+            token_response = requests.get(
+                self.auth_endpoint,
+                params=self.oauth_request_payload,
+                timeout=30,
+            )
+        except requests.RequestException:
+            # The original error includes the URL, which contains the app secret.
+            raise requests.ConnectionError(
+                "Unable to reach the TikTok Shop token endpoint."
+            ) from None
+
+        if not token_response.ok:
             raise InvalidCredentialsError(
-                f"Failed OAuth login, response was '{token_response.text}'. {ex}"
-            ) from ex
+                f"Failed OAuth login, HTTP status {token_response.status_code}, "
+                f"response was '{token_response.text}'."
+            )
 
         token_json = token_response.json()
         if token_json.get("code") not in (0, None):

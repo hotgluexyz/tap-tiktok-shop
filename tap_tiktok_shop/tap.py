@@ -119,10 +119,10 @@ class TapTikTokShop(Tap):
         Returns:
             A tuple with the authenticator class and the OAuth token endpoint URL.
         """
-        # Token refresh via POST https://auth.tiktok-shops.com/api/token/refreshToken
+        # Token refresh via GET https://auth.tiktok-shops.com/api/v2/token/refresh
         return (
             TikTokShopAuthenticator,
-            "https://auth.tiktok-shops.com/api/token/refreshToken",
+            "https://auth.tiktok-shops.com/api/v2/token/refresh",
         )
 
 

@@ -6,7 +6,7 @@ A [Singer](https://www.singer.io/) tap that extracts data from **TikTokShop**. I
 
 - **REST**-style HTTP streams (see `client.py` / `streams.py`).
 - HMAC-SHA256 **request signing** (`app_key`, `timestamp`, `sign` query params) plus `x-tts-access-token` header.
-- **OAuth refresh** via `POST https://auth.tiktok-shops.com/api/token/refreshToken`.
+- **OAuth refresh** via `GET https://auth.tiktok-shops.com/api/v2/token/refresh`.
 - Configurable **`api_url`** and optional **`start_date`** (see [Configuration](#configuration)).
 
 ### Streams
