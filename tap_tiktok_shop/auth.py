@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
+from typing import Any
 
 import requests
 from hotglue_etl_exceptions import InvalidCredentialsError
@@ -13,6 +15,17 @@ from typing_extensions import override
 
 # Absolute Unix expiry timestamps are well above this; relative TTLs are not.
 _ABSOLUTE_EXPIRY_THRESHOLD = 1_000_000_000
+
+
+def get_app_credentials(config: Mapping[str, Any]) -> tuple[str, str]:
+    """Return the app key and secret, preferring the names Hotglue saves after OAuth."""
+    for key_name, secret_name in (("client_id", "client_secret"), ("app_key", "app_secret")):
+        if config.get(key_name) and config.get(secret_name):
+            return config[key_name], config[secret_name]
+    raise InvalidCredentialsError(
+        "Missing TikTok Shop app credentials: set client_id and client_secret, "
+        "or app_key and app_secret."
+    )
 
 
 class TikTokShopAuthenticator(OAuthAuthenticator, metaclass=SingletonMeta):
@@ -44,15 +57,16 @@ class TikTokShopAuthenticator(OAuthAuthenticator, metaclass=SingletonMeta):
     @override
     @property
     def oauth_request_body(self) -> dict:
-        """JSON body for ``POST /api/token/refreshToken``."""
+        """Query params for ``GET /api/v2/token/refresh``."""
         refresh_token = self.config.get("refresh_token")
         if not refresh_token:
             raise InvalidCredentialsError(
                 "Missing refresh_token in config; cannot refresh TikTok Shop access token."
             )
+        app_key, app_secret = get_app_credentials(self.config)
         return {
-            "app_key": self.config["app_key"],
-            "app_secret": self.config["app_secret"],
+            "app_key": app_key,
+            "app_secret": app_secret,
             "refresh_token": refresh_token,
             "grant_type": "refresh_token",
         }
@@ -72,19 +86,25 @@ class TikTokShopAuthenticator(OAuthAuthenticator, metaclass=SingletonMeta):
 
     @override
     def update_access_token_locally(self) -> None:
-        """Refresh tokens using TikTok Shop's JSON token endpoint."""
+        """Refresh tokens using TikTok Shop's v2 token endpoint."""
         request_time = utc_now()
-        token_response = requests.post(
-            self.auth_endpoint,
-            json=self.oauth_request_payload,
-            headers={"Content-Type": "application/json"},
-        )
         try:
-            token_response.raise_for_status()
-        except Exception as ex:
+            token_response = requests.get(
+                self.auth_endpoint,
+                params=self.oauth_request_payload,
+                timeout=30,
+            )
+        except requests.RequestException:
+            # The original error includes the URL, which contains the app secret.
+            raise requests.ConnectionError(
+                "Unable to reach the TikTok Shop token endpoint."
+            ) from None
+
+        if not token_response.ok:
             raise InvalidCredentialsError(
-                f"Failed OAuth login, response was '{token_response.text}'. {ex}"
-            ) from ex
+                f"Failed OAuth login, HTTP status {token_response.status_code}, "
+                f"response was '{token_response.text}'."
+            )
 
         token_json = token_response.json()
         if token_json.get("code") not in (0, None):
