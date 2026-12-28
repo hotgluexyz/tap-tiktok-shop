@@ -17,6 +17,7 @@ A [Singer](https://www.singer.io/) tap that extracts data from **TikTokShop**. I
 | `products` | `POST /product/202502/products/search` (child of `shop`; page_token pagination) | `id` | `update_time` |
 | `orders` | `POST /order/202309/orders/search` (child of `shop`; page_token pagination) | `id` | `update_time` |
 | `product_categories` | `GET /product/202309/categories` (child of `shop`; full table) | `id` | full table |
+| `attributes` | `GET /product/202309/categories/{category_id}/attributes` (child of leaf `product_categories`) | `category_id`, `id` | full table |
 | `warehouses` | `GET /logistics/202309/warehouses` (child of `shop`; full table) | `id` | full table |
 
 ## Requirements
@@ -59,7 +60,7 @@ tap-tiktok-shop --help
 | `expires_in` | integer | no | — | Unix timestamp when the current access token expires. |
 | `shop_id` | string | no | — | TikTok Shop ID (limits child streams to this shop when set). |
 | `shop_cipher` | string | no | — | Optional shop cipher override; normally from the `shop` stream. |
-| `category_version` | string | no | inferred | Category tree version for `product_categories` (`v1`/`v2`); defaults from shop region. |
+| `category_version` | string | no | inferred | Category tree version for `product_categories` / `attributes` (`v1`/`v2`); defaults from shop region. |
 | `start_date` | string (datetime) | no | `2000-01-01T00:00:00Z` | Earliest record date to sync. |
 | `api_url` | string | no | `https://open-api.tiktokglobalshop.com` | Base URL for the API. |
 

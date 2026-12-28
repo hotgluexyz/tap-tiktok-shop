@@ -307,6 +307,7 @@ class ProductsStream(TikTokShopStream):
         if (
             configured_shop_id
             and context
+            and context.get("shop_id") is not None
             and str(context.get("shop_id")) != str(configured_shop_id)
         ):
             return
@@ -592,6 +593,7 @@ class OrdersStream(TikTokShopStream):
         if (
             configured_shop_id
             and context
+            and context.get("shop_id") is not None
             and str(context.get("shop_id")) != str(configured_shop_id)
         ):
             return
@@ -661,11 +663,159 @@ class ProductCategoriesStream(TikTokShopStream):
 
     @override
     def get_records(self, context: dict | None):
+        """Emit leaf categories with a fresh child context (shop cipher + category).
+
+        The SDK reuses ``child_context`` across records. Returning ``None`` from
+        ``get_child_context`` for non-leaves would otherwise wipe shop context for
+        subsequent leaves.
+        """
+        configured_shop_id = self.config.get("shop_id")
+        if (
+            configured_shop_id
+            and context
+            and context.get("shop_id") is not None
+            and str(context.get("shop_id")) != str(configured_shop_id)
+        ):
+            return
+
+        parent_ctx = {
+            "shop_id": (context or {}).get("shop_id"),
+            "shop_cipher": (context or {}).get("shop_cipher")
+            or self.config.get("shop_cipher"),
+            "region": (context or {}).get("region"),
+        }
+        for record in super().get_records(context):
+            # Always yield a tuple so child_context is reset every record.
+            if record.get("is_leaf"):
+                yield record, {**parent_ctx, "category_id": record["id"]}
+            else:
+                yield record, parent_ctx
+
+    @override
+    def get_child_context(
+        self,
+        record: dict,
+        context: dict | None,
+    ) -> dict | None:
+        """Pass leaf category IDs to the attributes child stream."""
+        if not record.get("is_leaf"):
+            return None
+        return {
+            "shop_id": (context or {}).get("shop_id") or record.get("shop_id"),
+            "shop_cipher": (context or {}).get("shop_cipher")
+            or self.config.get("shop_cipher"),
+            "region": (context or {}).get("region"),
+            "category_id": (context or {}).get("category_id") or record["id"],
+        }
+
+
+    @override
+    def _sync_children(self, child_context: dict | None) -> None:
+        """Skip child sync for non-leaf categories (get_child_context returns None)."""
+        if not child_context:
+            return
+        super()._sync_children(child_context)
+
+
+class AttributesStream(TikTokShopStream):
+    """Category attributes from ``GET /product/202309/categories/{category_id}/attributes``."""
+
+    name = "attributes"
+    path = "/product/202309/categories/{category_id}/attributes"
+    primary_keys = ["category_id", "id"]
+    replication_key = None
+    records_jsonpath = "$.data.attributes[*]"
+    parent_stream_type = ProductCategoriesStream
+    ignore_parent_replication_key = True
+    state_partitioning_keys = ["shop_id", "category_id"]
+
+    schema = th.PropertiesList(
+        th.Property("id", th.StringType, description="Built-in attribute ID"),
+        th.Property("name", th.StringType, description="Attribute name"),
+        th.Property(
+            "type",
+            th.StringType,
+            description="PRODUCT_PROPERTY or SALES_PROPERTY",
+        ),
+        # API field name is misspelled as "is_requried" in TikTok docs/responses.
+        th.Property(
+            "is_requried",
+            th.BooleanType,
+            description="Whether the attribute is always required (PRODUCT_PROPERTY)",
+        ),
+        th.Property(
+            "values",
+            th.ArrayType(
+                th.ObjectType(
+                    th.Property("id", th.StringType),
+                    th.Property("name", th.StringType),
+                    th.Property("icon_url", th.StringType),
+                )
+            ),
+            description="Selectable values for the attribute",
+        ),
+        th.Property(
+            "value_data_format",
+            th.StringType,
+            description="Data format for free-form/conditional attribute values",
+        ),
+        th.Property(
+            "is_customizable",
+            th.BooleanType,
+            description="Whether sellers can customize the attribute value",
+        ),
+        th.Property(
+            "requirement_conditions",
+            th.ArrayType(
+                th.ObjectType(
+                    th.Property("condition_type", th.StringType),
+                    th.Property("attribute_id", th.StringType),
+                    th.Property("attribute_value_id", th.StringType),
+                )
+            ),
+            description="Conditions that make the attribute required",
+        ),
+        th.Property(
+            "is_multiple_selection",
+            th.BooleanType,
+            description="Whether multiple values can be selected",
+        ),
+        th.Property(
+            "category_id",
+            th.StringType,
+            description="Parent category ID from sync context",
+        ),
+        th.Property(
+            "shop_id",
+            th.StringType,
+            description="Parent shop ID from sync context",
+        ),
+    ).to_dict()
+
+    @override
+    def get_url_params(
+        self,
+        context: dict | None,
+        next_page_token: Any | None,
+    ) -> dict[str, Any]:
+        """Return Get Attributes query params."""
+        return {
+            "shop_cipher": (context or {}).get("shop_cipher")
+            or self.config.get("shop_cipher"),
+            "category_version": ProductCategoriesStream._category_version(
+                context,
+                self.config,
+            ),
+        }
+
+    @override
+    def get_records(self, context: dict | None):
         """Skip partitions that do not match configured shop_id, if set."""
         configured_shop_id = self.config.get("shop_id")
         if (
             configured_shop_id
             and context
+            and context.get("shop_id") is not None
             and str(context.get("shop_id")) != str(configured_shop_id)
         ):
             return
@@ -772,6 +922,7 @@ class WarehousesStream(TikTokShopStream):
         if (
             configured_shop_id
             and context
+            and context.get("shop_id") is not None
             and str(context.get("shop_id")) != str(configured_shop_id)
         ):
             return

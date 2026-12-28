@@ -11,6 +11,7 @@ from typing_extensions import override
 
 from tap_tiktok_shop.auth import TikTokShopAuthenticator
 from tap_tiktok_shop.streams import (
+    AttributesStream,
     OrdersStream,
     ProductCategoriesStream,
     ProductsStream,
@@ -23,6 +24,7 @@ STREAM_TYPES = [
     ProductsStream,
     OrdersStream,
     ProductCategoriesStream,
+    AttributesStream,
     WarehousesStream,
 ]
 
