@@ -280,8 +280,7 @@ class ProductsStream(TikTokShopStream):
         """Return Search Products query params (page_size, page_token, shop_cipher)."""
         params: dict[str, Any] = {
             "page_size": _PAGE_SIZE,
-            "shop_cipher": (context or {}).get("shop_cipher")
-            or self.config.get("shop_cipher"),
+            "shop_cipher": (context or {}).get("shop_cipher") or self.config.get("shop_cipher"),
         }
         if next_page_token:
             params["page_token"] = next_page_token
@@ -576,8 +575,7 @@ class OrdersStream(TikTokShopStream):
         """Return Get Order List query params."""
         params: dict[str, Any] = {
             "page_size": _PAGE_SIZE,
-            "shop_cipher": (context or {}).get("shop_cipher")
-            or self.config.get("shop_cipher"),
+            "shop_cipher": (context or {}).get("shop_cipher") or self.config.get("shop_cipher"),
             "sort_field": "update_time",
             "sort_order": "ASC",
         }
@@ -654,8 +652,7 @@ class ProductCategoriesStream(TikTokShopStream):
     ) -> dict[str, Any]:
         """Return Get Categories query params."""
         return {
-            "shop_cipher": (context or {}).get("shop_cipher")
-            or self.config.get("shop_cipher"),
+            "shop_cipher": (context or {}).get("shop_cipher") or self.config.get("shop_cipher"),
             "category_version": self._category_version(context, self.config),
         }
 
@@ -706,8 +703,7 @@ class WarehousesStream(TikTokShopStream):
             "sub_type",
             th.StringType,
             description=(
-                "DOMESTIC_WAREHOUSE, CB_OVERSEA_WAREHOUSE, or "
-                "CB_DIRECT_SHIPPING_WAREHOUSE"
+                "DOMESTIC_WAREHOUSE, CB_OVERSEA_WAREHOUSE, or CB_DIRECT_SHIPPING_WAREHOUSE"
             ),
         ),
         th.Property(
@@ -761,8 +757,7 @@ class WarehousesStream(TikTokShopStream):
     ) -> dict[str, Any]:
         """Return Get Warehouse List query params."""
         return {
-            "shop_cipher": (context or {}).get("shop_cipher")
-            or self.config.get("shop_cipher"),
+            "shop_cipher": (context or {}).get("shop_cipher") or self.config.get("shop_cipher"),
         }
 
     @override
