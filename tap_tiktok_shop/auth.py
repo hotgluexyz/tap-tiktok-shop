@@ -77,9 +77,7 @@ class TikTokShopAuthenticator(OAuthAuthenticator, metaclass=SingletonMeta):
         """Attach the seller access token as ``x-tts-access-token``."""
         parent_headers = super().auth_headers  # refreshes when expired
         headers = {
-            key: value
-            for key, value in parent_headers.items()
-            if key.lower() != "authorization"
+            key: value for key, value in parent_headers.items() if key.lower() != "authorization"
         }
         headers["x-tts-access-token"] = self.access_token
         return headers
